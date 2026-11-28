@@ -226,6 +226,65 @@ def _osym_topla(onbellek, bugun):
         return None, f"ÖSYM tercih kılavuzu okunamadı: {e}"
 
 
+def _memurlar_topla(onbellek, bugun):
+    try:
+        import memurlar
+        return memurlar.topla(onbellek, bugun), None
+    except Exception as e:
+        return [], f"memurlar.net okunamadı: {e}"
+
+
+# Kısaltma ↔ kurum adı (çakışma ayıklamada aynı kurum sayılsın)
+_KISALTMALAR = {
+    "SGK": "SOSYAL GÜVENLİK", "AFAD": "AFET ACİL DURUM", "MSB": "MİLLİ SAVUNMA", "MEB": "MİLLİ EĞİTİM",
+    "DSİ": "DEVLET SU İŞLERİ", "TCDD": "DEVLET DEMİRYOLLARI", "TÜİK": "TÜRKİYE İSTATİSTİK", "YÖK": "YÜKSEKÖĞRETİM KURULU",
+    "TOKİ": "TOPLU KONUT", "PTT": "POSTA TELGRAF", "BDDK": "BANKACILIK DÜZENLEME", "SPK": "SERMAYE PİYASASI",
+    "TMSF": "TASARRUF MEVDUATI", "EPDK": "ENERJİ PİYASASI", "BTK": "BİLGİ TEKNOLOJİLERİ", "DMO": "DEVLET MALZEME",
+    "TİGEM": "TARIM İŞLETMELERİ", "TMO": "TOPRAK MAHSULLERİ", "TÜRKAK": "TÜRK AKREDİTASYON", "TGA": "TURİZM TANITIM",
+    "DOKA": "DOĞU KARADENİZ KALKINMA", "OKA": "ORTA KARADENİZ KALKINMA", "İSKİ": "İSTANBUL SU KANALİZASYON",
+    "ASKİ": "ANKARA SU KANALİZASYON", "İZSU": "İZMİR SU KANALİZASYON", "MESKİ": "MERSİN SU KANALİZASYON",
+}
+
+
+_IL_KOKLERI = {il[:6] for il in A.ILLER}
+
+
+def _haber_eslestir(m, ilanlar):
+    """memurlar.net ilanı, verilen ilanlardan biriyle aynı ilan mı? (aynıysa True)"""
+    kurum = A.tr_upper(m.get("kurum") or "")
+    for k, uzun in _KISALTMALAR.items():
+        kurum = re.sub(r"(?<![A-ZÇĞİÖŞÜ])" + k + r"(?![A-ZÇĞİÖŞÜ])", uzun, kurum)
+    m_kurum = _kok(_norm_kurum(kurum))
+    m_ozel = m_kurum - _IL_KOKLERI
+    m_baslik = _kok(_norm_kurum(m.get("baslik") or "")) - m_kurum
+    m_adet = next((p.get("adet") for p in m["pozisyonlar"] if p.get("adet")), None)
+    m_tarih = A.iso_tarih(m.get("yayim"))
+    for x in ilanlar:
+        x_tarih = A.iso_tarih(x.get("yayim"))
+        if m_tarih and x_tarih and abs((m_tarih - x_tarih).days) > 30:
+            continue
+        # ilin adı resmî kayıtta ayrı alanda durabilir ("Malatya Doğanyol Belediyesi" ↔ il=MALATYA)
+        x_kel = _kok(_norm_kurum((x.get("kurum") or "") + " " + (x.get("baslik") or "") + " " + (x.get("il") or "")))
+        # il adı tek başına yetmez: ilden başka ayırt edici bir kelime (Beylikdüzü, Bozköy…) de tutmalı
+        if m_ozel and not (m_ozel & x_kel):
+            continue
+        oran = len(m_kurum & x_kel) / len(m_kurum) if m_kurum else 0
+        x_adet_listesi = {p.get("adet") for p in x["pozisyonlar"] if p.get("adet")}
+        x_adetler = x_adet_listesi | {sum(p.get("adet") or 0 for p in x["pozisyonlar"])}
+        ayni_adet = bool(m_adet and m_adet in x_adetler)
+        ayni_son = bool(m.get("son_basvuru") and m.get("son_basvuru") == x.get("son_basvuru"))
+        ortak_kelime = len(m_baslik & x_kel) >= 1
+        if oran >= 0.5 and m_tarih and x_tarih and m_tarih == x_tarih:
+            return True  # aynı kurum, aynı gün yayımlanmış
+        if oran >= 0.75 and (ayni_adet or ayni_son or ortak_kelime):
+            return True
+        if oran == 1 and (not m_adet or not x_adet_listesi):
+            return True  # kurum adı tam tutuyor, kişi sayısı bir tarafta okunamamış
+        if oran >= 0.5 and ayni_adet and ayni_son:
+            return True
+    return False
+
+
 def _onceden_indir(isler, ilerleme, mesaj):
     """İndirmeleri aynı anda (en fazla AYNI_ANDA kadar) yapar; sonuçlar diske kaydedilir.
 
@@ -251,8 +310,9 @@ def topla(veri_klasoru, ilerleme=lambda s: None):
     ilanlar = []  # her biri bir ilan; içinde pozisyonlar
 
     # ÖSYM bağımsız bir kaynak: ilan siteleri okunurken arka planda aynı anda okunsun
-    osym_havuz = ThreadPoolExecutor(max_workers=1)
+    osym_havuz = ThreadPoolExecutor(max_workers=2)
     osym_gelecek = osym_havuz.submit(_osym_topla, onbellek, bugun)
+    haber_gelecek = osym_havuz.submit(_memurlar_topla, onbellek, bugun)  # memurlar.net de arka planda
 
     # --- 1) Kariyer Kapısı
     kk = []
@@ -404,6 +464,20 @@ def topla(veri_klasoru, ilerleme=lambda s: None):
             "sartlar": A.ilan_sartlari(tum_metin),
             "pozisyonlar": pozlar,
         })
+
+    # --- memurlar.net: resmî kaynaklarda (ilan.gov.tr / Kariyer Kapısı) zaten olan ilanlar eklenmez
+    if not haber_gelecek.done():
+        ilerleme("memurlar.net ilanları okunuyor...")
+    haber_ilanlari, haber_hata = haber_gelecek.result()
+    if haber_hata:
+        hatalar.append(haber_hata)
+    resmi_ilanlar = list(ilanlar)
+    eklenen_haber = []
+    for m in haber_ilanlari:
+        if _haber_eslestir(m, resmi_ilanlar) or _haber_eslestir(m, eklenen_haber):
+            continue
+        ilanlar.append(m)
+        eklenen_haber.append(m)
 
     # her kadronun şart metnini kısa maddelere çevir (ekranda "Şartlar" listesi)
     for ilan in ilanlar:

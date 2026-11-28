@@ -42,7 +42,7 @@ jobs:
         run: |
           pyinstaller --noconfirm --windowed --name KPSS-Is-Ilanlari --icon simge.ico \
             --osx-bundle-identifier io.github.balamanmerkut.kpss-is-ilanlari \
-            --add-data "arayuz.html:." --hidden-import osym --hidden-import pdf_tablo --hidden-import guncelle \
+            --add-data "arayuz.html:." --hidden-import osym --hidden-import pdf_tablo --hidden-import guncelle --hidden-import memurlar \
             --collect-all pymupdf sunucu.py
           APP=dist/KPSS-Is-Ilanlari.app
           # Penceresi olmayan bir uygulama: Dock'ta zıplayan simge göstermesin

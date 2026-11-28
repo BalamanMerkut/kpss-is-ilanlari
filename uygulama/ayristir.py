@@ -313,7 +313,7 @@ def _cumleler(metin):
 
 
 # belge listesi, sınava giriş evrakı gibi "şart olmayan" cümleler
-_SART_DEGIL = re.compile(r"fotokopi|suret|onaylı örne|yanlarında|ibraz|yükle|aslı|tasdik|fotoğraf", re.I)
+_SART_DEGIL = re.compile(r"fotokopi|suret|onaylı örne|yanlarında|ibraz|yükle|aslı|tasdik|fotoğraf|bilgisayar çıktısı|doğrulama kodlu", re.I)
 
 
 def ilan_sartlari(metin):

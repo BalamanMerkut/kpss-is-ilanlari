@@ -29,7 +29,8 @@ mezuniyetinize ve puanınıza göre listeleyen **ücretsiz Windows ve Mac progra
 
 ## ✔ Güvenli mi?
 
-- İlanlar yalnızca **ilan.gov.tr**, **Kariyer Kapısı** ve **ÖSYM** sitelerinden alınır.
+- İlanlar **ilan.gov.tr**, **Kariyer Kapısı** ve **ÖSYM** sitelerinden alınır.
+- Kurumların kendi sitelerinde açtığı ilanlar **memurlar.net**'ten alınır; yalnızca resmî kaynağı (İŞKUR, Resmî Gazete ya da kurumun resmî sitesi) belli olanlar listeye girer ve "memurlar.net" etiketiyle gösterilir. Aynı ilan iki yerde de varsa **bir kez** gösterilir.
 - Puanınız sadece kendi bilgisayarınızda kalır, hiçbir yere gönderilmez.
 - Kamu ilanlarına başvuru **ücretsizdir**. Para isteyen ilan **sahtedir**.
 
