@@ -189,6 +189,41 @@
   .pencere-ic.metin { white-space: pre-wrap; }
   .pencere-ic li { margin-bottom: 10px; }
 
+  /* ---------- liste üstü: görünüm seçimi + PDF düğmesi ---------- */
+  .liste-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
+  .liste-ust .gorunum { margin-bottom: 0; }
+
+  /* ---------- PDF / yazdırma (yalnızca yazdırırken görünür; tema ne olursa olsun beyaz zemin) ---------- */
+  #yazdirma { display: none; }
+  @media print {
+    @page { size: A4; margin: 14mm 13mm; }
+    html, body { background: #fff !important; }
+    body > *:not(#yazdirma) { display: none !important; }
+    #yazdirma { display: block; color: #111; font: 10.5pt/1.45 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+                -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .pdf-sayfa { break-after: page; page-break-after: always; }
+    .pdf-sayfa:last-child { break-after: auto; page-break-after: auto; }
+    .pdf-ust { display: flex; justify-content: space-between; color: #667; font-size: 8.5pt; border-bottom: 1px solid #d5dbe3;
+               padding-bottom: 4px; margin-bottom: 10px; }
+    .pdf-sayfa h1 { font-size: 15pt; margin: 0 0 2px; color: #0d3b75; }
+    .pdf-baslik { font-size: 11pt; font-weight: 600; margin-bottom: 8px; }
+    .pdf-kunye { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .pdf-cip { border: 1px solid #cfd7e2; background: #f3f6fa; border-radius: 5px; padding: 2px 8px; font-size: 9pt; }
+    .pdf-cip.kirmizi { border-color: #e7b3ad; background: #fdf0ee; color: #a12c20; font-weight: 600; }
+    .pdf-sayfa table { width: 100%; border-collapse: collapse; margin: 4px 0 10px; font-size: 9.5pt; }
+    .pdf-sayfa th { text-align: left; background: #eef2f7; color: #334; font-weight: 600; padding: 5px 6px; border: 1px solid #d5dbe3; }
+    .pdf-sayfa td { padding: 5px 6px; border: 1px solid #d5dbe3; vertical-align: top; }
+    .pdf-sayfa td.sag { text-align: center; white-space: nowrap; }
+    .pdf-sayfa tr { break-inside: avoid; }
+    .pdf-yerler { color: #556; font-size: 8.5pt; margin-top: 2px; }
+    .pdf-sayfa h3 { font-size: 10pt; margin: 10px 0 3px; color: #0d3b75; text-transform: uppercase; letter-spacing: .3px; }
+    .pdf-sayfa ul { margin: 0; padding-left: 18px; }
+    .pdf-sayfa li { margin-bottom: 2px; break-inside: avoid; }
+    .pdf-evet { color: #15803d; font-weight: 700; } .pdf-hayir { color: #b42318; font-weight: 700; }
+    .pdf-baglanti { margin-top: 10px; font-size: 9pt; word-break: break-all; }
+    .pdf-not { margin-top: 8px; color: #778; font-size: 8pt; }
+  }
+
   /* ---------- dar ekran: satırlar alt alta ---------- */
   @media (max-width: 860px) {
     .satir-baslik { display: none; }
@@ -249,7 +284,10 @@
     </div>
   </section>
 
-  <nav class="gorunum" id="gorunum"></nav>
+  <div class="liste-ust">
+    <nav class="gorunum" id="gorunum"></nav>
+    <button class="dugme-hafif" id="pdfDugme" type="button" hidden title="Listedeki ilanları her biri ayrı sayfada olacak şekilde PDF yapar">📄 PDF olarak kaydet</button>
+  </div>
   <section class="panel">
     <div id="panelBilgi"></div>
     <div id="liste"></div>
@@ -257,6 +295,7 @@
 </div>
 
 <div class="yukleniyor" id="yukleniyor"></div>
+<div id="yazdirma" aria-hidden="true"></div>
 
 <dialog id="pencere">
   <div class="pencere-ust"><h3 id="pencereBaslik"></h3><button type="button" id="pencereKapat">✕ Kapat</button></div>
@@ -314,7 +353,8 @@ function guzelYaz(s) { // "ZABITA MEMURU" -> "Zabıta Memuru"
   const kucukKalsin = new Set(["ve", "ile", "veya", "ya", "da", "de"]);
   return s.toLocaleLowerCase("tr")
     .replace(/(^|[\s(/-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase("tr"))
-    .replace(/(\s)(\p{L}+)(?=\s)/gu, (m, a, w) => (kucukKalsin.has(w.toLocaleLowerCase("tr")) ? a + w.toLocaleLowerCase("tr") : m));
+    .replace(/(\s)(\p{L}+)(?=\s)/gu, (m, a, w) => (kucukKalsin.has(w.toLocaleLowerCase("tr")) ? a + w.toLocaleLowerCase("tr") : m))
+    .replace(/\bT\.c\b/g, "T.C");
 }
 function seviye() { return SEVIYELER.find((s) => s.id === durum.seviye) || SEVIYELER[0]; }
 function benimPuanim() {
@@ -451,6 +491,8 @@ function ciz() {
   } else if (durum.gorunum === "osym") durum.gorunum = "ilan";
 
   const bilgi = $("panelBilgi"); bilgi.textContent = "";
+  durum.pdfSatirlar = null;
+  $("pdfDugme").hidden = true;
   if (durum.gorunum === "osym") {
     bilgi.append(osymBilgi(sev));
     listeyiCiz(osymlar.sort((a, b) => (a.asgari ?? 999) - (b.asgari ?? 999)), sev, true);
@@ -461,6 +503,8 @@ function ciz() {
       return ka - kb || a.is.localeCompare(b.is, "tr");
     });
     listeyiCiz(ilanlar, sev, false);
+    durum.pdfSatirlar = ilanlar;               // PDF: ekranda görünen (süzülmüş, sıralı) işler
+    $("pdfDugme").hidden = !ilanlar.length;
     if (sev.id !== "isci") {
       const digerSayi = ilanSatirlari(sev, true).filter((s) => s.diger).length;
       if (digerSayi) {
@@ -618,6 +662,7 @@ $("yardimDugme").onclick = () => pencereAc("Nasıl kullanılır?", el("ol", {},
   el("li", {}, el("b", {}, "İsterseniz şehir seçin "), "veya iş adı arayın (zabıta, şoför, büro...)."),
   el("li", {}, el("b", {}, "Bir işe tıklayın: "), "nerede kaç kişi alınacağı ve başvuru düğmeleri açılır. Başvurmadan önce \"İlanın tamamını oku\" ile yaş, cinsiyet ve bölüm şartlarını okuyun."),
   el("li", {}, el("b", {}, "\"ÖSYM tercih kadroları\" "), "ÖSYM'nin merkezi yerleştirmesidir. Tercih dönemi kapalıysa liste, hangi işe kaç puanla girildiğini görmeniz içindir."),
+  el("li", {}, el("b", {}, "\"PDF olarak kaydet\" "), "ekrandaki ilanları her biri ayrı sayfada, şartlarıyla birlikte PDF yapar. Açılan pencerede hedef olarak \"PDF olarak kaydet\"i seçip \"Kaydet\"e basın."),
   el("li", {}, el("b", {}, "Yeni ilanlar için "), "arada bir \"İlanları Yenile\" düğmesine basın. Program açılırken de kendisi yeniler."),
   el("li", {}, el("b", {}, "Güvenlik: "), "Bilgiler yalnızca ilan.gov.tr, Kariyer Kapısı ve ÖSYM'den alınır. Başvurular e-Devlet / Kariyer Kapısı / ÖSYM üzerinden ve ücretsiz yapılır.")));
 
@@ -706,6 +751,98 @@ async function guncellemeyiIzle(eski, yeni) {
   kutu.textContent = "Program yeniden açılamadıysa, programı (exe dosyasını) tekrar çift tıklayarak açın.";
 }
 
+/* ---------- PDF: ekrandaki ilanlar, her ilan ayrı sayfada ---------- */
+function pdfHazirla() {
+  const satirlar = durum.pdfSatirlar || [];
+  if (!satirlar.length) return;
+  const sev = seviye();
+  const benim = benimPuanim();
+  const sehir = $("sehir").value;
+
+  // aynı ilana ait işleri bir araya topla (ekrandaki sırayı koruyarak)
+  const gruplar = new Map();
+  for (const s of satirlar) {
+    if (!gruplar.has(s.ilan.id)) gruplar.set(s.ilan.id, { ilan: s.ilan, isler: [] });
+    gruplar.get(s.ilan.id).isler.push(s);
+  }
+  const bugunYazi = tarihYaz(veri.bugun || new Date().toISOString().slice(0, 10));
+  const filtre = [sev.puan ? `${sev.ad} (${sev.puan})` : sev.ad, sehir ? guzelYaz(sehir) : "Tüm şehirler",
+                  benim != null ? `Puanım: ${sayiYaz(benim)}` : null].filter(Boolean).join(" · ");
+  const kap = $("yazdirma"); kap.textContent = "";
+  let no = 0;
+  for (const { ilan, isler } of gruplar.values()) {
+    no++;
+    const kunye = el("div", { class: "pdf-kunye" });
+    const kalan = kalanGun(ilan.son_basvuru);
+    if (ilan.son_basvuru) kunye.append(el("span", { class: "pdf-cip" + (kalan != null && kalan <= 3 ? " kirmizi" : "") },
+      `Son başvuru: ${tarihYaz(ilan.son_basvuru)}` + (kalan != null && kalan >= 0 ? ` (${kalan === 0 ? "bugün son gün" : kalan + " gün kaldı"})` : "")
+      + (ilan.son_kesin ? "" : " – tahmini")));
+    else kunye.append(el("span", { class: "pdf-cip" }, "Son başvuru: ilan metninde"));
+    if (ilan.basvuru_baslangic && kalanGun(ilan.basvuru_baslangic) > 0)
+      kunye.append(el("span", { class: "pdf-cip kirmizi" }, `Başvurular ${tarihYaz(ilan.basvuru_baslangic)} günü başlıyor`));
+    if (ilan.yayim) kunye.append(el("span", { class: "pdf-cip" }, `Yayın: ${tarihYaz(ilan.yayim)}`));
+    if (ilan.ilan_no) kunye.append(el("span", { class: "pdf-cip" }, `İlan no: ${ilan.ilan_no}`));
+
+    // işler tablosu
+    const tablo = el("table", {}, el("thead", {}, el("tr", {},
+      el("th", {}, "İş / Kadro"), el("th", {}, "Nerede"), el("th", {}, "Kişi"), el("th", {}, "Puan türü"), el("th", {}, "En az puan"),
+      sev.puan && benim != null ? el("th", {}, "Puanım yetiyor mu?") : null)));
+    const govde = el("tbody");
+    for (const s of isler) {
+      const u = uygunluk(s, sev);
+      const yerler = s.yerler.filter((y) => y.yer).map((y) => guzelYaz(y.yer) + (y.adet && !s.adet_ilan_geneli ? ` (${y.adet})` : ""));
+      govde.append(el("tr", {},
+        el("td", {}, el("b", {}, s.is || "—")),
+        el("td", {}, s.iller.length > 1 ? `${s.iller.length} şehir` : (guzelYaz(s.iller[0]) || "—"),
+          yerler.length > 1 ? el("div", { class: "pdf-yerler" }, yerler.join(", ")) : null),
+        el("td", { class: "sag" }, s.adet ? String(s.adet) + (s.adet_ilan_geneli ? " (ilanın tamamı)" : "") : "?"),
+        el("td", { class: "sag" }, (s.turler || []).slice(0, 3).join(", ") || "—"),
+        el("td", { class: "sag" }, sayiYaz(s.asgari)),
+        sev.puan && benim != null ? el("td", { class: "sag" }, el("span", { class: u.sinif === "evet" ? "pdf-evet" : u.sinif === "hayir" ? "pdf-hayir" : "" }, u.yazi)) : null));
+    }
+    tablo.append(govde);
+
+    // şartlar: işlerin şartları aynıysa bir kez, farklıysa iş iş
+    const sartBloklari = [];
+    const ortak = isler.every((s) => JSON.stringify(s.sartlar) === JSON.stringify(isler[0].sartlar));
+    const isListesi = (s) => [...s.sartlar, ...(s.asgari != null && s.turler.length ? [`KPSS ${s.turler.slice(0, 3).join(" / ")} puanından en az ${sayiYaz(s.asgari)} almış olmak`] : [])];
+    if (ortak && isListesi(isler[0]).length) {
+      sartBloklari.push(el("h3", {}, isler.length > 1 ? "Bu işler için şartlar" : "Bu iş için şartlar"),
+        el("ul", {}, isListesi(isler[0]).map((m) => el("li", {}, m))));
+    } else if (!ortak) {
+      for (const s of isler) {
+        const l = isListesi(s);
+        if (l.length) sartBloklari.push(el("h3", {}, `Şartlar — ${s.is}`), el("ul", {}, l.map((m) => el("li", {}, m))));
+      }
+    }
+    if ((ilan.sartlar || []).length)
+      sartBloklari.push(el("h3", {}, "İlandaki diğer şartlar"), el("ul", {}, ilan.sartlar.map((m) => el("li", {}, m))));
+
+    const bl = guvenliLink(ilan.basvuru_link), kl = guvenliLink(ilan.kaynak_link);
+    kap.append(el("section", { class: "pdf-sayfa" },
+      el("div", { class: "pdf-ust" }, el("span", {}, "KPSS İş İlanları · " + filtre), el("span", {}, `${bugunYazi} · İlan ${no}/${gruplar.size}`)),
+      el("h1", {}, guzelYaz(ilan.kurum)),
+      el("div", { class: "pdf-baslik" }, ilan.baslik),
+      kunye, tablo, ...sartBloklari,
+      el("div", { class: "pdf-baglanti" },
+        bl ? el("div", {}, el("b", {}, "Başvuru: "), bl) : null,
+        kl && kl !== bl ? el("div", {}, el("b", {}, "Resmî ilan: "), kl) : null),
+      el("div", { class: "pdf-not" }, "Kaynak: " + ilan.kaynak + ". Şartlar ilan metninden otomatik çıkarılmış kısa özettir; başvurmadan önce ilanın aslını okuyun.")));
+  }
+
+  // PDF dosya adı olarak sayfa başlığı kullanılır
+  document.title = `KPSS İlanları - ${sev.puan ? `${sev.ad} (${sev.puan})` : sev.ad}${sehir ? " - " + guzelYaz(sehir) : ""} - ${bugunYazi}`;
+  return gruplar.size;
+}
+function pdfOlustur() {
+  const eskiBaslik = document.title;
+  if (!pdfHazirla()) return;
+  const temizle = () => { document.title = eskiBaslik; $("yazdirma").textContent = ""; window.removeEventListener("afterprint", temizle); };
+  window.addEventListener("afterprint", temizle);
+  window.print();
+}
+$("pdfDugme").onclick = pdfOlustur;
+
 /* ---------- tema (koyu / açık) ---------- */
 function temaSimgesi() {
   const acik = document.documentElement.getAttribute("data-tema") === "acik";
@@ -723,7 +860,10 @@ temaSimgesi();
 setInterval(() => fetch("/api/nabiz").catch(() => {}), 60000);
 surumKontrol();
 puanKutusunuHazirla();
-veriAl().then(durumIzle);
+veriAl().then(() => {
+  if (location.hash === "#pdf-hazirla") pdfHazirla();   // test/önizleme: PDF düzenini yazdırma penceresi açmadan hazırla
+  return durumIzle();
+});
 </script>
 </body>
 </html>
