@@ -15,7 +15,7 @@ import sys
 import time
 import urllib.request
 
-SURUM = "2.0"
+SURUM = "2.1"
 REPO = "BalamanMerkut/kpss-is-ilanlari"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 SAYFA = f"https://github.com/{REPO}/releases/latest"

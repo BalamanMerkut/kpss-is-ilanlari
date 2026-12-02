@@ -190,7 +190,9 @@ def topla(onbellek, bugun, ilerleme=lambda s: None):
             pozlar = [{"unvan": re.sub(r"\s*(alacak|alıyor|alım ilanı)\.?\s*$", "", a["baslik"], flags=re.I) or a["baslik"],
                        "adet": _adet(a["baslik"]), "puan_turleri": pt[:], "seviye": [], "asgari_puan": asgari,
                        "yer": "", "il": il, "ilan_geneli": True}]
-            if not pt and not isci:
+            if pt:  # puan türü okunduysa mezuniyet seviyesi ondan belirlenir (P94→lise, P93→önlisans, P3/P1-48→lisans)
+                pozlar[0]["seviye"] = list(dict.fromkeys(s for s in (A.seviye_puanturunden(p) for p in pt) if s))
+            elif not isci:
                 pozlar[0]["seviye"] = A.seviye_metinden(govde[:3000])
         ilanlar.append({
             "id": "M" + a["no"],

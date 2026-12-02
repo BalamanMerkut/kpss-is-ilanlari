@@ -169,6 +169,16 @@ def seviye_puanturunden(pt):
     return None
 
 
+# Unvanı açıkça lisans (4 yıllık) mezunu isteyen kadrolar. "Uzman erbaş" lise kadrosudur, sayılmaz.
+_LISANS_UNVAN = re.compile(
+    r"(uzman|müfettiş|denetçi|denetim|kontrolör|stajyer)\s+yardımcı|kontrolör|kaymakam|(?:hakim|hâkim|savcı)\s+aday|avukat|"
+    r"mühendis|mimar|psikolog|uzman personel|\buzman(?:ı|lar|ları)?\b(?!\s+erbaş)|aktüer|müşavir|öğretim üyesi", re.I)
+
+
+def unvandan_lisans_mi(unvan):
+    return bool(unvan and _LISANS_UNVAN.search(tr_lower(unvan)) and not re.search(r"erbaş", tr_lower(unvan)))
+
+
 def seviye_metinden(metin):
     t = tr_lower(metin)
     s = []

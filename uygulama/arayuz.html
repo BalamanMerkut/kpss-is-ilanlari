@@ -384,14 +384,15 @@ function ilanSeviyeleri(ilan, p) {
 function aktifMi(ilan) { const k = kalanGun(ilan.son_basvuru); return k == null || k >= 0; }
 
 // Açık ilanlar: aynı ilandaki aynı işi tek satırda topla (şehirler ayrıntıda)
-function ilanSatirlari(sev, digerleriDahil) {
+// sadeceDiger=false: seçilen mezuniyete ait kadrolar; true: yalnızca mezuniyeti okunamayan kadrolar (ayrı bölüm)
+function ilanSatirlari(sev, sadeceDiger) {
   const satirlar = [];
   for (const ilan of veri.ilanlar) {
     if (!aktifMi(ilan)) continue;
     const gruplar = new Map();
     for (const p of ilan.pozisyonlar) {
       const s = ilanSeviyeleri(ilan, p);
-      if (!(s.includes(sev.id) || (digerleriDahil && s.includes("diger") && sev.id !== "isci"))) continue;
+      if (sadeceDiger ? !(s.includes("diger") && sev.id !== "isci") : !s.includes(sev.id)) continue;
       const k = kucuk(p.unvan);
       if (!gruplar.has(k)) gruplar.set(k, []);
       gruplar.get(k).push(p);
@@ -487,8 +488,8 @@ function sifirlaVeCiz() { durum.acik = null; durum.gosterilen = SAYFA_BOYU; ciz(
 function ciz() {
   seviyeleriCiz();
   const sev = seviye();
-  const digerleriGoster = localStorage.getItem("digerleri") === "1";
-  const ilanlar = suz(ilanSatirlari(sev, digerleriGoster), sev);
+  // mezuniyeti okunamayan ilanlar ana listeye KARIŞMAZ; istenirse altta ayrı bölümde gösterilir
+  const ilanlar = suz(ilanSatirlari(sev, false), sev);
   const osymlar = sev.id === "isci" ? [] : suz(osymSatirlari(sev), sev);
   const o = veri.osym;
 
@@ -523,11 +524,18 @@ function ciz() {
     durum.pdfSatirlar = ilanlar;               // PDF: ekranda görünen (süzülmüş, sıralı) işler
     $("pdfDugme").hidden = !ilanlar.length;
     if (sev.id !== "isci") {
-      const digerSayi = ilanSatirlari(sev, true).filter((s) => s.diger).length;
-      if (digerSayi) {
+      const digerler = suz(ilanSatirlari(sev, true), sev);
+      if (digerler.length) {
         $("liste").append(el("button", { type: "button", class: "daha", onclick: () => {
-          localStorage.setItem("digerleri", digerleriGoster ? "0" : "1"); sifirlaVeCiz(); } },
-          digerleriGoster ? "Mezuniyeti anlaşılamayan ilanları gizle" : `+ Mezuniyet şartı okunamayan ${digerSayi} ilanı da göster`));
+          durum.digerAcik = !durum.digerAcik; ciz(); } },
+          durum.digerAcik ? "▲ Mezuniyeti belirlenemeyen ilanları gizle" : `▼ Mezuniyeti belirlenemeyen ${digerler.length} ilanı ayrıca göster`));
+        if (durum.digerAcik) {
+          $("liste").append(el("div", { class: "bilgi turuncu", style: "margin-top:14px" },
+            el("b", {}, "Mezuniyeti belirlenemeyen ilanlar. "),
+            "Bu ilanlarda hangi okul mezununun başvurabileceği ilan metninden okunamadı (çoğunda kadro tablosu ayrı ek dosyada). " +
+            "Seçtiğiniz mezuniyete uygun olmayabilirler; satıra tıklayıp ilanın tamamını okuyun."));
+          listeyiCiz(digerler, sev, false, true);
+        }
       }
     }
   }
@@ -563,8 +571,9 @@ function osymBilgi(sev) {
   return el("div", {}, kutu, sat);
 }
 
-function listeyiCiz(satirlar, sev, osymMi) {
-  const liste = $("liste"); liste.textContent = "";
+function listeyiCiz(satirlar, sev, osymMi, ekle) {
+  const liste = $("liste");
+  if (!ekle) liste.textContent = "";   // ekle=true: mevcut listenin altına ayrı bölüm olarak ekle
   if (osymMi && localStorage.getItem("herkeseAcik") === "1") satirlar = satirlar.filter((s) => s.k.herhangi_bolum);
   if (!satirlar.length) {
     liste.append(el("div", { class: "bos" }, veri.ilanlar.length || veri.osym
@@ -597,16 +606,35 @@ function listeyiCiz(satirlar, sev, osymMi) {
       el("div", {}, el("span", { class: "etiket" }, "Şehir:"), sehirYazi),
       el("div", { class: "kisi" }, el("span", { class: "etiket" }, "Kişi:"), s.adet ? String(s.adet) : "?"),
       el("div", { class: "puan" }, el("span", { class: "etiket" }, osymMi ? "Taban:" : "En az:"), sayiYaz(s.asgari),
-        s.turler && s.turler.length && sev.puan ? el("small", {}, s.turler.slice(0, 3).join(", ")) : null),
+        s.turler && s.turler.length && sev.puan ? el("small", {}, turYazi(s.turler, sev)) : null),
       tarihHucre,
       el("div", {}, el("span", { class: "durum " + u.sinif }, u.yazi)));
     liste.append(satir);
     if (durum.acik === s.anahtar) liste.append(osymMi ? osymAyrinti(s) : ilanAyrinti(s));
   });
-  if (satirlar.length > durum.gosterilen) {
+  if (!ekle && satirlar.length > durum.gosterilen) {
     liste.append(el("button", { type: "button", class: "daha", onclick: () => { durum.gosterilen += SAYFA_BOYU; ciz(); } },
       `▼ Daha fazla göster (${satirlar.length - durum.gosterilen} iş daha)`));
   }
+}
+
+// "KPSS P94 puanından en az 60 almış olmak (ilan P93, P3 ile başka mezuniyetlere de açık)"
+function kpssSarti(s, sev) {
+  const turler = s.turler || [];
+  if (sev.puan && turler.includes(sev.puan)) {
+    const diger = turler.filter((t) => t !== sev.puan);
+    return `KPSS ${sev.puan} puanından en az ${sayiYaz(s.asgari)} almış olmak` +
+      (diger.length ? ` (ilan ${diger.slice(0, 3).join(", ")} ile başka mezuniyetlere de açık)` : "");
+  }
+  return `KPSS ${turler.slice(0, 3).join(" / ")} puanından en az ${sayiYaz(s.asgari)} almış olmak`;
+}
+
+// Puan türü yazısı: seçili sekmenin türü önde ("P94 (+P93, P3)"), diğerleri parantezde
+function turYazi(turler, sev) {
+  turler = turler || [];
+  if (sev.puan && turler.includes(sev.puan) && turler.length > 1)
+    return `${sev.puan} (+${turler.filter((t) => t !== sev.puan).slice(0, 3).join(", ")})`;
+  return turler.slice(0, 3).join(", ");
 }
 
 function ilanAyrinti(s) {
@@ -619,7 +647,7 @@ function ilanAyrinti(s) {
   // Şartlar: önce bu işe ait olanlar, sonra ilanda geçen genel şartlar
   const isSartlari = [...s.sartlar];
   if (s.asgari != null && s.turler.length)
-    isSartlari.push(`KPSS ${s.turler.slice(0, 3).join(" / ")} puanından en az ${sayiYaz(s.asgari)} almış olmak`);
+    isSartlari.push(kpssSarti(s, seviye()));
   if (isSartlari.length) kutu.append(el("h4", {}, "📋 Bu iş için şartlar"), el("ul", {}, isSartlari.map((m) => el("li", {}, m))));
   if ((ilan.sartlar || []).length)
     kutu.append(el("h4", {}, isSartlari.length ? "İlandaki diğer şartlar" : "📋 İlandaki şartlar"),
@@ -817,7 +845,7 @@ function pdfHazirla() {
         el("td", {}, s.iller.length > 1 ? `${s.iller.length} şehir` : (guzelYaz(s.iller[0]) || "—"),
           yerler.length > 1 ? el("div", { class: "pdf-yerler" }, yerler.join(", ")) : null),
         el("td", { class: "sag" }, s.adet ? String(s.adet) + (s.adet_ilan_geneli ? " (ilanın tamamı)" : "") : "?"),
-        el("td", { class: "sag" }, (s.turler || []).slice(0, 3).join(", ") || "—"),
+        el("td", { class: "sag" }, turYazi(s.turler, sev) || "—"),
         el("td", { class: "sag" }, sayiYaz(s.asgari)),
         sev.puan && benim != null ? el("td", { class: "sag" }, el("span", { class: u.sinif === "evet" ? "pdf-evet" : u.sinif === "hayir" ? "pdf-hayir" : "" }, u.yazi)) : null));
     }
@@ -826,7 +854,7 @@ function pdfHazirla() {
     // şartlar: işlerin şartları aynıysa bir kez, farklıysa iş iş
     const sartBloklari = [];
     const ortak = isler.every((s) => JSON.stringify(s.sartlar) === JSON.stringify(isler[0].sartlar));
-    const isListesi = (s) => [...s.sartlar, ...(s.asgari != null && s.turler.length ? [`KPSS ${s.turler.slice(0, 3).join(" / ")} puanından en az ${sayiYaz(s.asgari)} almış olmak`] : [])];
+    const isListesi = (s) => [...s.sartlar, ...(s.asgari != null && s.turler.length ? [kpssSarti(s, sev)] : [])];
     if (ortak && isListesi(isler[0]).length) {
       sartBloklari.push(el("h3", {}, isler.length > 1 ? "Bu işler için şartlar" : "Bu iş için şartlar"),
         el("ul", {}, isListesi(isler[0]).map((m) => el("li", {}, m))));
@@ -936,6 +964,7 @@ $("temaDugme").onclick = () => {
 };
 temaSimgesi();
 
+localStorage.removeItem("digerleri");   // eski sürümden kalan kalıcı ayar (artık kullanılmıyor)
 setInterval(() => fetch("/api/nabiz").catch(() => {}), 60000);
 surumKontrol();
 puanKutusunuHazirla();

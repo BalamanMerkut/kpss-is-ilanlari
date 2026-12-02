@@ -479,6 +479,14 @@ def topla(veri_klasoru, ilerleme=lambda s: None):
         ilanlar.append(m)
         eklenen_haber.append(m)
 
+    # mezuniyeti okunamamış kadrolar: unvanı açıkça lisans kadrosuysa (uzman/müfettiş yardımcısı, avukat…) lisans say
+    for ilan in ilanlar:
+        if ilan.get("isci"):
+            continue
+        for p in ilan["pozisyonlar"]:
+            if not p.get("seviye") and (A.unvandan_lisans_mi(p.get("unvan")) or A.unvandan_lisans_mi(ilan.get("baslik"))):
+                p["seviye"] = ["lisans"]
+
     # her kadronun şart metnini kısa maddelere çevir (ekranda "Şartlar" listesi)
     for ilan in ilanlar:
         ozel = None
